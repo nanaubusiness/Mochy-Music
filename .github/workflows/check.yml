@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
         with: { java-version: '21', distribution: temurin }
+      - name: debug key
+        run: mkdir -p ~/.android && keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - name: app with both fixes, tests
         run: chmod +x gradlew && ./gradlew :app:compileArm64FossDebugKotlin :app:testArm64FossDebugUnitTest --tests '*AutoEqTest*' --tests '*LyricsTranslationHelperTest*' --no-configuration-cache --console=plain
       - run: python3 -c "import glob;[print(open(f).read()[:6000]) for f in glob.glob('app/build/test-results/**/*.xml',recursive=True)]"
@@ -20,6 +22,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         with: { name: apk, path: 'app/build/outputs/apk/arm64Foss/debug/*.apk', retention-days: 3 }
       - name: the new lyrics test must fail without the fix
+        if: always()
         run: |
           sed -i '/if (lastSongId == null && sessionWide)/d' app/src/main/kotlin/com/mochyy/mochymusic/lyrics/LyricsTranslationHelper.kt
           if ./gradlew :app:testArm64FossDebugUnitTest --tests '*LyricsTranslationHelperTest*' --no-configuration-cache --console=plain > out.txt 2>&1; then echo "PASSED WITHOUT THE FIX"; exit 1; fi
