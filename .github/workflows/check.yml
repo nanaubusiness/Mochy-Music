@@ -1,0 +1,26 @@
+name: check
+on:
+  push:
+    branches: ['throwaway/**']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '21', distribution: temurin }
+      - name: app with both fixes, tests
+        run: chmod +x gradlew && ./gradlew :app:compileArm64FossDebugKotlin :app:testArm64FossDebugUnitTest --tests '*AutoEqTest*' --tests '*LyricsTranslationHelperTest*' --no-configuration-cache --console=plain
+      - run: python3 -c "import glob;[print(open(f).read()[:6000]) for f in glob.glob('app/build/test-results/**/*.xml',recursive=True)]"
+        if: always()
+      - run: ./gradlew :app:assembleArm64FossDebug --no-configuration-cache --console=plain
+      - uses: actions/upload-artifact@v6
+        with: { name: apk, path: 'app/build/outputs/apk/arm64Foss/debug/*.apk', retention-days: 3 }
+      - name: the new lyrics test must fail without the fix
+        run: |
+          sed -i '/if (lastSongId == null && sessionWide)/d' app/src/main/kotlin/com/mochyy/mochymusic/lyrics/LyricsTranslationHelper.kt
+          if ./gradlew :app:testArm64FossDebugUnitTest --tests '*LyricsTranslationHelperTest*' --no-configuration-cache --console=plain > out.txt 2>&1; then echo "PASSED WITHOUT THE FIX"; exit 1; fi
+          grep -E 'FAILED|AssertionError|saved as on' out.txt
